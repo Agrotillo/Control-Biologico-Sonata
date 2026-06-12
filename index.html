@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Control Biológico - SONATA</title>
+    <!-- Tailwind CSS para el diseño UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons para botones limpios -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #050b07;
+        }
+        /* Estilización de barra de rango para coincidir con la estética premium */
+        input[type="range"] {
+            accent-color: #10b981;
+        }
+        /* Efecto de brillo de lente de microscopio */
+        .microscope-lens {
+            box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.95), 0 0 40px rgba(16, 185, 129, 0.1);
+        }
+    </style>
+</head>
+<body class="text-gray-100 min-h-screen flex flex-col overflow-x-hidden">
+
+    <!-- Header / Navbar -->
+    <header class="border-b border-emerald-950/40 bg-emerald-950/10 backdrop-blur-md py-4 px-6 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-emerald-500/10 p-2 rounded-xl border border-emerald-500/30">
+                    <i data-lucide="microscope" class="w-6 h-6 text-emerald-400"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-emerald-50">SONATA &bull; Bio-Fungicida Bayer</h1>
+                    <p class="text-xs text-emerald-400/80">Simulación Microscópica de Acción Preventiva en Jitomate</p>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button id="btn-info" class="flex items-center gap-2 bg-emerald-950/40 hover:bg-emerald-900/40 text-emerald-300 text-sm px-4 py-2 rounded-xl border border-emerald-800/40 transition">
+                    <i data-lucide="info" class="w-4 h-4"></i> Explicación Científica
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Simulation Viewport (Canvas) -->
+        <div class="lg:col-span-8 flex flex-col gap-4">
+            <div class="relative bg-black rounded-3xl overflow-hidden aspect-video w-full border border-emerald-950/50 microscope-lens flex items-center justify-center">
+                <canvas id="simulationCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
+                
+                <!-- HUD Overlay -->
+                <div class="absolute top-4 left-4 right-4 pointer-events-none flex justify-between items-start">
+                    <div class="bg-black/75 backdrop-blur-md px-3 py-1.5 rounded-lg border border-emerald-500/20 text-xs text-emerald-400 font-mono flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                        VISTA DE LENTE: x450
+                    </div>
+                    <div class="bg-black/75 backdrop-blur-md px-3 py-1.5 rounded-lg border border-emerald-500/20 text-xs text-emerald-400 font-mono">
+                        Escala: 50 &micro;m
+                    </div>
+                </div>
+
+                <!-- Live stats box inside canvas overlay -->
+                <div class="absolute bottom-4 left-4 pointer-events-none bg-black/80 backdrop-blur-md p-3 rounded-2xl border border-emerald-900/40 text-xs max-w-xs space-y-1">
+                    <p class="text-gray-400 font-semibold mb-1">Métricas de la Hoja:</p>
+                    <div class="flex justify-between gap-4">
+                        <span>Esporas fúngicas:</span>
+                        <span id="stat-fungi-spores" class="font-mono text-purple-400">12</span>
+                    </div>
+                    <div class="flex justify-between gap-4">
+                        <span>Micelio activo:</span>
+                        <span id="stat-fungi-mycelium" class="font-mono text-pink-400">0%</span>
+                    </div>
+                    <div class="flex justify-between gap-4">
+                        <span>Endosporas de Bacillus:</span>
+                        <span id="stat-bacillus-spores" class="font-mono text-cyan-400">0</span>
+                    </div>
+                    <div class="flex justify-between gap-4">
+                        <span>Bacterias activas:</span>
+                        <span id="stat-bacillus-active" class="font-mono text-emerald-400">0</span>
+                    </div>
+                </div>
+
+                <!-- Custom Notification system inside Canvas -->
+                <div id="canvas-alert" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-black/90 border border-emerald-500/30 text-emerald-400 px-6 py-4 rounded-2xl text-center hidden pointer-events-none transition-all duration-300 max-w-md">
+                    <p class="font-bold text-lg mb-1" id="alert-title">¡Simulación Iniciada!</p>
+                    <p class="text-sm text-gray-300" id="alert-desc">Las esporas de hongo están germinando.</p>
+                </div>
+            </div>
+
+            <!-- Canvas Quick Actions -->
+            <div class="flex flex-wrap items-center justify-between gap-4 bg-emerald-950/10 p-4 rounded-2xl border border-emerald-950/40">
+                <div class="flex items-center gap-2">
+                    <button id="btn-play" class="bg-emerald-600 hover:bg-emerald-500 text-white p-3 rounded-xl font-medium transition flex items-center justify-center gap-2">
+                        <i data-lucide="pause" id="play-icon" class="w-5 h-5"></i>
+                        <span id="play-text">Pausar</span>
+                    </button>
+                    <button id="btn-reset" class="bg-zinc-800 hover:bg-zinc-700 text-gray-200 p-3 rounded-xl transition flex items-center justify-center" title="Reiniciar">
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-spray" class="bg-cyan-600 hover:bg-cyan-500 text-white px-5 py-3 rounded-xl font-bold transition flex items-center gap-2 shadow-lg shadow-cyan-950/40">
+                        <i data-lucide="droplet" class="w-5 h-5 animate-bounce"></i>
+                        ¡Aspersión Foliar (SONATA)!
+                    </button>
+                    <button id="btn-add-fungus" class="bg-purple-950/40 hover:bg-purple-900/40 text-purple-300 border border-purple-800/30 px-4 py-3 rounded-xl text-sm transition flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        Inocular Hongo
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls & Information Panel -->
+        <div class="lg:col-span-4 flex flex-col gap-6">
+            <!-- Parameters control card -->
+            <div class="bg-zinc-900/60 p-6 rounded-3xl border border-zinc-800/80 flex flex-col gap-5">
+                <h3 class="text-md font-bold text-emerald-50 flex items-center gap-2">
+                    <i data-lucide="sliders" class="w-5 h-5 text-emerald-400"></i>
+                    Parámetros de Simulación
+                </h3>
+
+                <hr class="border-zinc-800/60">
+
+                <!-- Control: Growth speed of fungus -->
+                <div class="space-y-2">
+                    <div class="flex justify-between text-sm">
+                        <span class="text-gray-300">Crecimiento Fúngico</span>
+                        <span id="val-fungus-speed" class="text-purple-400 font-mono font-semibold">1.0x</span>
+                    </div>
+                    <input type="range" id="slide-fungus-speed" min="0" max="3" step="0.1" value="1" class="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer">
+                    <p class="text-[11px] text-gray-400">Regula la velocidad con la que germinan las esporas y se extienden las hifas.</p>
+                </div>
+
+                <!-- Control: Bacillus concentration -->
+                <div class="space-y-2">
+                    <div class="flex justify-between text-sm">
+                        <span class="text-gray-300">Carga de Endosporas / Gota</span>
+                        <span id="val-spray-amount" class="text-cyan-400 font-mono font-semibold">50 esp.</span>
+                    </div>
+                    <input type="range" id="slide-spray-amount" min="10" max="150" step="10" value="50" class="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer">
+                    <p class="text-[11px] text-gray-400">Número de esporas biológicas de SONATA liberadas en cada aspersión.</p>
+                </div>
+
+                <!-- Action explanations / Legend -->
+                <div class="bg-black/40 p-4 rounded-2xl border border-zinc-800/50 space-y-3 text-xs">
+                    <p class="font-semibold text-emerald-400 mb-2 flex items-center gap-1.5">
+                        <i data-lucide="book-open" class="w-3.5 h-3.5"></i> Leyenda del Visor:
+                    </p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3.5 h-3.5 rounded-full bg-purple-500/80 border border-purple-300/50 block"></span>
+                            <span>Espora de Hongo</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-3.5 h-3.5 rounded-md bg-cyan-400 border border-cyan-200 block"></span>
+                            <span>Endospora Bacillus</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-1.5 h-4 bg-emerald-400 rounded-full block"></span>
+                            <span>Bacteria Activa</span>
+                        </div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="w-3.5 h-3.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 block animate-pulse"></span>
+                            <span>Halo Inhibidor</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Science mechanism card -->
+            <div class="bg-gradient-to-br from-emerald-950/20 to-zinc-950/30 p-6 rounded-3xl border border-emerald-950/40 space-y-4">
+                <h4 class="text-emerald-400 font-semibold text-sm flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    Mecanismo Preventivo
+                </h4>
+                <p class="text-xs text-gray-300 leading-relaxed">
+                    <strong>SONATA</strong> contiene endosporas de la bacteria benéfica <em>Bacillus pumilus</em>. Al aplicarse sobre la hoja del tomate (jitomate), las esporas caen, germinan y colonizan la filósfera de manera agresiva.
+                </p>
+                <p class="text-xs text-gray-300 leading-relaxed">
+                    Las bacterias activas secretan compuestos lipopéptidos y enzimas que degradan la pared celular de los hongos, impidiendo la germinación del tubo germinativo y marchitando el micelio que intenta ingresar a la planta.
+                </p>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Scientific Modal (Pop-up explicativo) -->
+    <div id="info-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-zinc-900 border border-emerald-950 max-w-2xl w-full rounded-3xl overflow-hidden shadow-2xl transition-all duration-300">
+            <!-- Modal Header -->
+            <div class="p-6 border-b border-zinc-800 flex items-center justify-between bg-emerald-950/10">
+                <div class="flex items-center gap-3">
+                    <div class="bg-emerald-500/20 p-2 rounded-xl text-emerald-400">
+                        <i data-lucide="atom" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-emerald-50">Acción Antifúngica de SONATA</h3>
+                        <p class="text-xs text-emerald-400/80">Mecanismo biológico a escala micrométrica</p>
+                    </div>
+                </div>
+                <button id="btn-close-modal" class="text-gray-400 hover:text-white p-2 rounded-lg hover:bg-zinc-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <!-- Modal Body -->
+            <div class="p-6 space-y-4 text-sm text-gray-300 max-h-[70vh] overflow-y-auto">
+                <p>
+                    El fungicida biológico <strong>SONATA</strong> de Bayer está formulado a base de la bacteria <em>Bacillus pumilus</em> (cepa QST 2808). Esta simulación representa de forma simplificada lo que ocurre en la microestructura de una hoja de jitomate:
+                </p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 my-4">
+                    <div class="bg-zinc-950 p-4 rounded-2xl border border-zinc-800 text-center">
+                        <div class="text-purple-400 font-bold text-lg mb-1">01. Patógeno</div>
+                        <p class="text-xs text-gray-400">Las esporas de hongos fitopatógenos germinan, desarrollando hifas para penetrar estomas u hojas.</p>
+                    </div>
+                    <div class="bg-zinc-950 p-4 rounded-2xl border border-zinc-800 text-center">
+                        <div class="text-cyan-400 font-bold text-lg mb-1">02. Aspersión</div>
+                        <p class="text-xs text-gray-400">La aspersión foliar de SONATA deposita millones de endosporas bacterianas resistentes en la hoja.</p>
+                    </div>
+                    <div class="bg-zinc-950 p-4 rounded-2xl border border-zinc-800 text-center">
+                        <div class="text-emerald-400 font-bold text-lg mb-1">03. Inhibición</div>
+                        <p class="text-xs text-gray-400">Al germinar, <em>Bacillus</em> produce aminoazúcares que compiten y destruyen las hifas en crecimiento.</p>
+                    </div>
+                </div>
+
+                <h4 class="font-semibold text-emerald-400 text-base mt-6">Tres formas simultáneas de protección:</h4>
+                <ul class="list-disc pl-5 space-y-2 text-xs text-gray-300">
+                    <li><strong>Competencia por espacio y nutrientes:</strong> Las bacterias proliferan rápidamente creando una película protectora física sobre la hoja.</li>
+                    <li><strong>Destrucción directa del patógeno:</strong> Las enzimas degradan la quitina de las paredes del hongo, provocando lisis (ruptura celular).</li>
+                    <li><strong>Activación de defensas:</strong> Estimula de forma natural el sistema inmunológico sistémico de la planta de jitomate.</li>
+                </ul>
+            </div>
+            
+            <!-- Modal Footer -->
+            <div class="p-6 bg-zinc-950 border-t border-zinc-800 flex justify-end">
+                <button id="btn-modal-entendido" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-6 py-2.5 rounded-xl transition">
+                    Entendido
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script de Simulación en Canvas -->
+    <script>
+        // Inicialización de Iconos Lucide
+        lucide.createIcons();
+
+        // Elementos del DOM
+        const canvas = document.getElementById('simulationCanvas');
+        const ctx = canvas.getContext('2d');
+        const btnPlay = document.getElementById('btn-play');
+        const btnReset = document.getElementById('btn-reset');
+        const btnSpray = document.getElementById('btn-spray');
+        const btnAddFungus = document.getElementById('btn-add-fungus');
+        const btnInfo = document.getElementById('btn-info');
+        const btnCloseModal = document.getElementById('btn-close-modal');
+        const btnModalEntendido = document.getElementById('btn-modal-entendido');
+        const modal = document.getElementById('info-modal');
+
+        const slideFungusSpeed = document.getElementById('slide-fungus-speed');
+        const slideSprayAmount = document.getElementById('slide-spray-amount');
+        const valFungusSpeed = document.getElementById('val-fungus-speed');
+        const valSprayAmount = document.getElementById('val-spray-amount');
+
+        const statFungiSpores = document.getElementById('stat-fungi-spores');
+        const statFungiMycelium = document.getElementById('stat-fungi-mycelium');
+        const statBacillusSpores = document.getElementById('stat-bacillus-spores');
+        const statBacillusActive = document.getElementById('stat-bacillus-active');
+
+        const alertBox = document.getElementById('canvas-alert');
+        const alertTitle = document.getElementById('alert-title');
+        const alertDesc = document.getElementById('alert-desc');
+
+        // Estado Global de la Simulación
+        let isRunning = true;
+        let fungusGrowthMultiplier = 1.0;
+        let sprayQuantity = 50;
+
+        // Entidades de la Simulación
+        let fungalSpores = [];
+        let backgroundCells = [];
+        let trichomes = []; // Pelos de la hoja de tomate
+        let stomata = []; // Estomas de la hoja
+        let fallingSpores = []; // Endosporas de bacillus en caída libre
+        let activeBacteria = []; // Bacterias activas en superficie
+        let dustParticles = []; // Partículas microscópicas en suspensión
+
+        // Dimensiones del Canvas ajustables
+        function resizeCanvas() {
+            // Mantener relación de aspecto 16:9
+            const rect = canvas.parentNode.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            initBackground(); // Regenerar fondo adaptado al nuevo tamaño
+        }
+
+        // Utilidades para mostrar avisos en el Visor
+        function showAlert(title, description) {
+            alertTitle.textContent = title;
+            alertDesc.textContent = description;
+            alertBox.classList.remove('hidden');
+            setTimeout(() => {
+                alertBox.classList.add('hidden');
+            }, 3000);
+        }
+
+        // Generación de fondo biológico (Células de la epidermis de la hoja de tomate)
+        function initBackground() {
+            backgroundCells = [];
+            stomata = [];
+            trichomes = [];
+            
+            // 1. Células de la Epidermis (Polígonos irregulares/Celdas de Voronoi simuladas)
+            const rows = 6;
+            const cols = 10;
+            const w = canvas.width / cols;
+            const h = canvas.height / rows;
+
+            for (let r = 0; r <= rows; r++) {
+                for (let c = 0; c <= cols; c++) {
+                    backgroundCells.push({
+                        x: c * w + (Math.random() - 0.5) * (w * 0.4),
+                        y: r * h + (Math.random() - 0.5) * (h * 0.4),
+                        radius: Math.random() * 20 + 30,
+                        color: `rgb(10, ${Math.floor(Math.random() * 30 + 40)}, ${Math.floor(Math.random() * 10 + 20)})`
+                    });
+                }
+            }
+
+            // 2. Estomas (Poros de intercambio gaseoso, donde a veces ataca el hongo)
+            const stomataCount = 3;
+            for (let i = 0; i < stomataCount; i++) {
+                stomata.push({
+                    x: Math.random() * (canvas.width - 200) + 100,
+                    y: Math.random() * (canvas.height - 100) + 50,
+                    size: Math.random() * 15 + 20,
+                    rotation: Math.random() * Math.PI,
+                    openAmount: Math.random() * 0.4 + 0.3
+                });
+            }
+
+            // 3. Tricomas (Pelos foliares típicos del tomate)
+            const trichomeCount = 8;
+            for (let i = 0; i < trichomeCount; i++) {
+                trichomes.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    length: Math.random() * 60 + 40,
+                    angle: -Math.PI/2 + (Math.random() - 0.5) * 0.5,
+                    thickness: Math.random() * 3 + 2
+                });
+            }
+
+            // Partículas flotantes de polvo/fluido microscópico
+            dustParticles = [];
+            for (let i = 0; i < 40; i++) {
+                dustParticles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 1.5 + 0.5,
+                    alpha: Math.random() * 0.4 + 0.1,
+                    speedX: (Math.random() - 0.5) * 0.2,
+                    speedY: (Math.random() - 0.5) * 0.2
+                });
+            }
+        }
+
+        // Generar Esporas de Hongo iniciales
+        function initFungalSpores(count = 5) {
+            for (let i = 0; i < count; i++) {
+                createSingleFungalSpore();
+            }
+        }
+
+        function createSingleFungalSpore(x = null, y = null) {
+            const posX = x !== null ? x : Math.random() * (canvas.width - 150) + 75;
+            const posY = y !== null ? y : Math.random() * (canvas.height - 100) + 50;
+
+            // Atributos de la espora fúngica
+            fungalSpores.push({
+                x: posX,
+                y: posY,
+                size: Math.random() * 8 + 10,
+                angle: Math.random() * Math.PI * 2,
+                germinated: false,
+                germinationProgress: 0,
+                health: 1.0, // 1 = Saludable, 0 = Muerto por bacilo
+                // Estructura de hifas en ramificación
+                hyphae: []
+            });
+        }
+
+        // Inicializador completo del escenario
+        function resetSimulation() {
+            fungalSpores = [];
+            fallingSpores = [];
+            activeBacteria = [];
+            
+            initBackground();
+            initFungalSpores(6); // Comenzar con 6 esporas latentes
+            showAlert("Hoja Inoculada", "Esporas de hongos listas para germinar.");
+        }
+
+        // Mecanismo de ramificación recursiva para simular hifas
+        function growHypha(spore, parentSegment, speed) {
+            if (spore.health <= 0) return; // Detener crecimiento si está infectado/muerto
+
+            // Si el padre no existe, crece la hifa inicial del cuerpo de la espora
+            if (!parentSegment) {
+                if (spore.hyphae.length === 0) {
+                    // Iniciar la primera hifa
+                    const angle = spore.angle;
+                    spore.hyphae.push({
+                        points: [{x: spore.x, y: spore.y}],
+                        targetX: spore.x + Math.cos(angle) * 30,
+                        targetY: spore.y + Math.sin(angle) * 30,
+                        angle: angle,
+                        length: 0,
+                        maxLength: Math.random() * 50 + 60,
+                        width: 4,
+                        children: [],
+                        health: 1.0
+                    });
+                }
+            }
+
+            // Función recursiva interna para recorrer el árbol de hifas y crecer
+            function processGrow(segment) {
+                // Verificar si esta zona de la hifa está tocada por una bacteria inhibidora
+                let isInhibited = false;
+                const tip = segment.points[segment.points.length - 1];
+                
+                for (let b of activeBacteria) {
+                    if (b.germinated) {
+                        const dist = Math.hypot(tip.x - b.x, tip.y - b.y);
+                        if (dist < b.haloRadius) {
+                            isInhibited = true;
+                            segment.health -= 0.05; // Dañar salud de la hifa
+                            if (segment.health < 0) segment.health = 0;
+                            break;
+                        }
+                    }
+                }
+
+                if (isInhibited && segment.health < 0.2) {
+                    // Marchitar y parar crecimiento
+                    return;
+                }
+
+                // Si no ha alcanzado la longitud de este segmento, estíralo
+                if (segment.length < segment.maxLength) {
+                    segment.length += speed * 0.25;
+                    const nextX = segment.points[0].x + Math.cos(segment.angle) * segment.length;
+                    const nextY = segment.points[0].y + Math.sin(segment.angle) * segment.length;
+                    
+                    // Añadir temblor natural al crecimiento
+                    const jitterX = (Math.random() - 0.5) * 1.5;
+                    const jitterY = (Math.random() - 0.5) * 1.5;
+
+                    segment.points.push({x: nextX + jitterX, y: nextY + jitterY});
+                } else if (segment.children.length === 0 && Math.random() < 0.01 * fungusGrowthMultiplier) {
+                    // Ramificación natural de la hifa: genera 1 o 2 ramas nuevas
+                    const branches = Math.random() > 0.6 ? 2 : 1;
+                    const lastPoint = segment.points[segment.points.length - 1];
+                    
+                    for (let i = 0; i < branches; i++) {
+                        const devAngle = (Math.random() - 0.5) * 1.2; // Desviación angular de la rama
+                        const newAngle = segment.angle + devAngle;
+                        segment.children.push({
+                            points: [{x: lastPoint.x, y: lastPoint.y}],
+                            angle: newAngle,
+                            length: 0,
+                            maxLength: Math.random() * 40 + 50,
+                            width: segment.width * 0.85 > 1.5 ? segment.width * 0.85 : 1.5,
+                            children: [],
+                            health: segment.health
+                        });
+                    }
+                }
+
+                // Recursión para ramificaciones hijas
+                for (let child of segment.children) {
+                    processGrow(child);
+                }
+            }
+
+            for (let rootSeg of spore.hyphae) {
+                processGrow(rootSeg);
+            }
+        }
+
+        // Dibujar un segmento de hifa y recursivamente sus ramas
+        function drawHypha(segment) {
+            if (segment.points.length < 2) return;
+
+            ctx.beginPath();
+            ctx.moveTo(segment.points[0].x, segment.points[0].y);
+            for (let i = 1; i < segment.points.length; i++) {
+                ctx.lineTo(segment.points[i].x, segment.points[i].y);
+            }
+            
+            // Variar el color de acuerdo a la salud del tejido micelar
+            // Saludable: Rosado/púrpura luminoso. Dañado por SONATA: Gris pálido/Marrón seco
+            const healthyColor = `rgba(168, 85, 247, ${0.4 + segment.health * 0.4})`; // Púrpura translúcido
+            const deadColor = `rgba(100, 116, 139, 0.2)`; // Gris ceniza
+
+            ctx.strokeStyle = segment.health > 0.5 ? healthyColor : deadColor;
+            ctx.lineWidth = segment.width;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.shadowColor = segment.health > 0.5 ? 'rgba(168, 85, 247, 0.3)' : 'transparent';
+            ctx.shadowBlur = segment.health > 0.5 ? 4 : 0;
+            ctx.stroke();
+            ctx.shadowBlur = 0; // Resetear brillo
+
+            // Dibujar hifas ramificadas
+            for (let child of segment.children) {
+                drawHypha(child);
+            }
+        }
+
+        // Lanzar aspersión foliar de SONATA (Cae desde el aire)
+        function triggerSpray() {
+            const count = sprayQuantity;
+            
+            for (let i = 0; i < count; i++) {
+                fallingSpores.push({
+                    x: Math.random() * canvas.width,
+                    y: -Math.random() * 100, // Empieza arriba fuera de pantalla
+                    z: Math.random() * 20 + 10, // Simulación de plano 3D (Z es profundidad y escala)
+                    targetY: Math.random() * (canvas.height - 40) + 20, // Altura de aterrizaje en la hoja
+                    speedY: Math.random() * 2 + 1.5,
+                    size: Math.random() * 3 + 3,
+                    opacity: 0.1
+                });
+            }
+            showAlert("Aspersión SONATA", `Liberadas ${count} endosporas del bacilo benéfico.`);
+        }
+
+        // Loop Principal de Actualización de Datos
+        function updateSimulation() {
+            if (!isRunning) return;
+
+            // 1. Partículas de polvo de fondo flotando
+            for (let p of dustParticles) {
+                p.x += p.speedX;
+                p.y += p.speedY;
+                if (p.x < 0) p.x = canvas.width;
+                if (p.x > canvas.width) p.x = 0;
+                if (p.y < 0) p.y = canvas.height;
+                if (p.y > canvas.height) p.y = 0;
+            }
+
+            // 2. Progreso de germinación del hongo
+            for (let spore of fungalSpores) {
+                if (spore.health <= 0) continue;
+
+                // Si es tocado por halo bacteriano activo, reduce la salud de la espora
+                for (let b of activeBacteria) {
+                    if (b.germinated) {
+                        const dist = Math.hypot(spore.x - b.x, spore.y - b.y);
+                        if (dist < b.haloRadius) {
+                            spore.health -= 0.005; // Degradación lenta pero constante
+                            if (spore.health < 0) spore.health = 0;
+                        }
+                    }
+                }
+
+                if (spore.health > 0) {
+                    if (!spore.germinated) {
+                        // Crece el progreso de germinación
+                        spore.germinationProgress += 0.003 * fungusGrowthMultiplier;
+                        if (spore.germinationProgress >= 1) {
+                            spore.germinated = true;
+                        }
+                    } else {
+                        // Crecimiento activo de micelio
+                        growHypha(spore, null, fungusGrowthMultiplier);
+                    }
+                }
+            }
+
+            // 3. Procesar endosporas en caída (Aspersión)
+            for (let i = fallingSpores.length - 1; i >= 0; i--) {
+                let sp = fallingSpores[i];
+                sp.y += sp.speedY;
+                
+                // Efecto de aproximación / escala 3D
+                if (sp.opacity < 1) sp.opacity += 0.05;
+
+                // Al tocar el plano de la hoja (alcanza targetY) se asienta y germina
+                if (sp.y >= sp.targetY) {
+                    // Remover de la caída y agregar a bacterias activas en superficie
+                    activeBacteria.push({
+                        x: sp.x,
+                        y: sp.targetY,
+                        germinated: false,
+                        germinationProgress: 0,
+                        radius: 2,
+                        maxRadius: Math.random() * 3 + 5,
+                        haloRadius: 0,
+                        maxHaloRadius: Math.random() * 30 + 50,
+                        glowAlpha: 0
+                    });
+                    fallingSpores.splice(i, 1);
+                }
+            }
+
+            // 4. Germinación de Bacillus activos (Creación de colonias protectoras)
+            for (let b of activeBacteria) {
+                if (!b.germinated) {
+                    b.germinationProgress += 0.008; // El bacilo germina rápido en condiciones óptimas
+                    if (b.germinationProgress >= 1) {
+                        b.germinated = true;
+                    }
+                } else {
+                    // Crecimiento de la bacteria en estado vegetativo
+                    if (b.radius < b.maxRadius) {
+                        b.radius += 0.05;
+                    }
+                    // Expansión del halo protector (Antifúngico secretado)
+                    if (b.haloRadius < b.maxHaloRadius) {
+                        b.haloRadius += 0.4;
+                    }
+                    // Oscilación de brillo del halo protector
+                    b.glowAlpha = 0.15 + Math.sin(Date.now() * 0.003) * 0.05;
+                }
+            }
+
+            // Actualizar HUD estadístico
+            updateStatsHUD();
+        }
+
+        // Calcular porcentaje aproximado de micelio que cubre el lienzo
+        function getMyceliumCoverage() {
+            if (fungalSpores.length === 0) return 0;
+            let healthyCount = 0;
+            let totalGrowth = 0;
+            for (let s of fungalSpores) {
+                if (s.health > 0) healthyCount++;
+                // Sumar progresos de hifas
+                for (let h of s.hyphae) {
+                    totalGrowth += h.length;
+                    for (let child of h.children) {
+                        totalGrowth += child.length;
+                    }
+                }
+            }
+            if (healthyCount === 0) return 0;
+            const percentage = Math.min(Math.round(totalGrowth * 0.05), 100);
+            return percentage;
+        }
+
+        // Actualizar los datos del panel lateral
+        function updateStatsHUD() {
+            const activeSpores = fungalSpores.filter(s => s.health > 0).length;
+            statFungiSpores.textContent = activeSpores;
+            
+            const coverage = getMyceliumCoverage();
+            statFungiMycelium.textContent = `${coverage}%`;
+            // Aplicar estilo de color dinámico según infestación
+            if (coverage > 40) {
+                statFungiMycelium.className = "font-mono text-red-500 font-bold";
+            } else {
+                statFungiMycelium.className = "font-mono text-pink-400";
+            }
+
+            statBacillusSpores.textContent = fallingSpores.length;
+            statBacillusActive.textContent = activeBacteria.filter(b => b.germinated).length;
+        }
+
+        // Renderizado visual en el Canvas
+        function render() {
+            // Limpieza del lienzo
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // ---- CAPA 1: Superficie Celular de la Hoja de Jitomate ----
+            for (let cell of backgroundCells) {
+                ctx.beginPath();
+                ctx.arc(cell.x, cell.y, cell.radius, 0, Math.PI * 2);
+                ctx.fillStyle = cell.color;
+                ctx.fill();
+                // Bordes celulares tenues
+                ctx.strokeStyle = '#051408';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+
+            // ---- CAPA 2: Estomas de la Hoja (Poros microscópicos) ----
+            for (let st of stomata) {
+                ctx.save();
+                ctx.translate(st.x, st.y);
+                ctx.rotate(st.rotation);
+                
+                // Labios del estoma (Células guarda)
+                ctx.beginPath();
+                ctx.ellipse(0, 0, st.size * 1.5, st.size * 0.8, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(20, 80, 40, 0.7)';
+                ctx.fill();
+                ctx.strokeStyle = '#0b2612';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Poro central (Oscuro)
+                ctx.beginPath();
+                ctx.ellipse(0, 0, st.size * 1.2 * st.openAmount, st.size * 0.2, 0, 0, Math.PI * 2);
+                ctx.fillStyle = '#030704';
+                ctx.fill();
+                
+                ctx.restore();
+            }
+
+            // ---- CAPA 3: Halos Inhibidores Químicos de Bacillus ----
+            for (let b of activeBacteria) {
+                if (b.germinated && b.haloRadius > 0) {
+                    ctx.save();
+                    
+                    // Gradiente radial del halo antibacteriano
+                    let grad = ctx.createRadialGradient(b.x, b.y, b.radius, b.x, b.y, b.haloRadius);
+                    grad.addColorStop(0, `rgba(16, 185, 129, ${b.glowAlpha})`);
+                    grad.addColorStop(0.5, `rgba(16, 185, 129, ${b.glowAlpha * 0.4})`);
+                    grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+                    
+                    ctx.beginPath();
+                    ctx.arc(b.x, b.y, b.haloRadius, 0, Math.PI * 2);
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+                    
+                    ctx.restore();
+                }
+            }
+
+            // ---- CAPA 4: Micelio Fúngico en crecimiento ----
+            for (let spore of fungalSpores) {
+                for (let rootSeg of spore.hyphae) {
+                    drawHypha(rootSeg);
+                }
+            }
+
+            // ---- CAPA 5: Esporas de Hongo iniciales ----
+            for (let spore of fungalSpores) {
+                ctx.save();
+                ctx.translate(spore.x, spore.y);
+                ctx.rotate(spore.angle);
+
+                // Dibujar tubo germinativo brotando si está germinando
+                if (spore.germinationProgress > 0 && spore.health > 0) {
+                    ctx.beginPath();
+                    // Tubo de germinación inicial
+                    ctx.moveTo(0, 0);
+                    ctx.quadraticCurveTo(15, -10 * spore.germinationProgress, 25 * spore.germinationProgress, 0);
+                    ctx.strokeStyle = `rgba(192, 132, 252, ${spore.health})`;
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                }
+
+                // Cuerpo elíptico de la espora fúngica
+                ctx.beginPath();
+                ctx.ellipse(0, 0, spore.size, spore.size * 0.6, 0, 0, Math.PI * 2);
+                
+                // Coloración dependiendo de la toxicidad por SONATA
+                if (spore.health > 0) {
+                    let spGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, spore.size);
+                    spGrad.addColorStop(0, '#d8b4fe'); // Centro púrpura brillante
+                    spGrad.addColorStop(1, '#6b21a8'); // Borde morado oscuro
+                    ctx.fillStyle = spGrad;
+                    ctx.shadowColor = '#c084fc';
+                    ctx.shadowBlur = 6 * spore.health;
+                } else {
+                    ctx.fillStyle = '#4b5563'; // Espora marchita muerta
+                    ctx.shadowBlur = 0;
+                }
+                
+                ctx.fill();
+                ctx.strokeStyle = '#3b0764';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            // ---- CAPA 6: Colonias Bacterianas de Bacillus ----
+            for (let b of activeBacteria) {
+                ctx.save();
+                ctx.translate(b.x, b.y);
+
+                if (!b.germinated) {
+                    // Dibujar endospora en reposo pequeña, azulada
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 3, 1.8, Math.PI/4, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(34, 211, 238, 0.9)'; // Cian brillante
+                    ctx.strokeStyle = '#0891b2';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.fill();
+                } else {
+                    // Dibujar bacteria con forma bacilar (bastoncillo verde activo)
+                    ctx.beginPath();
+                    ctx.rect(-b.radius, -b.radius * 0.5, b.radius * 2, b.radius);
+                    ctx.fillStyle = '#10b981'; // Verde esmeralda vivo
+                    ctx.strokeStyle = '#34d399';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.fill();
+
+                    // Brillo bioluminiscente de la bacteria
+                    ctx.beginPath();
+                    ctx.arc(0, 0, b.radius, 0, Math.PI*2);
+                    ctx.fillStyle = 'rgba(52, 211, 153, 0.4)';
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+
+            // ---- CAPA 7: Tricomas de la planta (Fondo de desenfoque superior) ----
+            for (let tr of trichomes) {
+                ctx.beginPath();
+                ctx.moveTo(tr.x, tr.y);
+                const endX = tr.x + Math.cos(tr.angle) * tr.length;
+                const endY = tr.y + Math.sin(tr.angle) * tr.length;
+                ctx.lineTo(endX, endY);
+                ctx.strokeStyle = 'rgba(52, 211, 153, 0.12)';
+                ctx.lineWidth = tr.thickness;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+            }
+
+            // ---- CAPA 8: Endosporas de SONATA cayendo ----
+            for (let sp of fallingSpores) {
+                ctx.save();
+                ctx.translate(sp.x, sp.y);
+                ctx.scale(sp.opacity, sp.opacity); // Escala simula profundidad
+
+                // Dibujar forma de endospora encapsulada
+                ctx.beginPath();
+                ctx.ellipse(0, 0, sp.size, sp.size * 0.5, Math.PI / 4, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(34, 211, 238, ${sp.opacity * 0.85})`;
+                ctx.strokeStyle = `rgba(255, 255, 255, ${sp.opacity})`;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // ---- CAPA 9: Micro-partículas atmosféricas flotando ----
+            for (let p of dustParticles) {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(16, 185, 129, ${p.alpha})`;
+                ctx.fill();
+            }
+        }
+
+        // Bucle de animación unificado
+        function animationLoop() {
+            updateSimulation();
+            render();
+            requestAnimationFrame(animationLoop);
+        }
+
+        // --- MANEJADORES DE EVENTOS ---
+
+        // Iniciar / Pausar
+        btnPlay.addEventListener('click', () => {
+            isRunning = !isRunning;
+            if (isRunning) {
+                btnPlay.innerHTML = '<i data-lucide="pause" id="play-icon" class="w-5 h-5"></i> <span id="play-text">Pausar</span>';
+            } else {
+                btnPlay.innerHTML = '<i data-lucide="play" id="play-icon" class="w-5 h-5"></i> <span id="play-text">Reanudar</span>';
+            }
+            lucide.createIcons();
+        });
+
+        // Reiniciar
+        btnReset.addEventListener('click', () => {
+            resetSimulation();
+        });
+
+        // Disparar Aspersión Foliar
+        btnSpray.addEventListener('click', () => {
+            triggerSpray();
+        });
+
+        // Añadir Esporas de Hongo de forma manual
+        btnAddFungus.addEventListener('click', () => {
+            createSingleFungalSpore();
+            showAlert("Inoculación Manual", "Añadida una nueva espora patógena a la hoja.");
+        });
+
+        // Aspersión local táctil / Clic en canvas
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            // Inundar con unas cuantas esporas localmente al hacer clic
+            for (let i = 0; i < 8; i++) {
+                fallingSpores.push({
+                    x: mouseX + (Math.random() - 0.5) * 40,
+                    y: -10,
+                    z: 15,
+                    targetY: mouseY + (Math.random() - 0.5) * 40,
+                    speedY: Math.random() * 2 + 2,
+                    size: Math.random() * 2 + 3,
+                    opacity: 0.1
+                });
+            }
+            showAlert("Micro-Rociado", "Aspersión local guiada sobre la sección foliar.");
+        });
+
+        // Soportar toques móviles en el canvas
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                const rect = canvas.getBoundingClientRect();
+                const touchX = e.touches[0].clientX - rect.left;
+                const touchY = e.touches[0].clientY - rect.top;
+
+                for (let i = 0; i < 5; i++) {
+                    fallingSpores.push({
+                        x: touchX + (Math.random() - 0.5) * 30,
+                        y: -10,
+                        z: 15,
+                        targetY: touchY + (Math.random() - 0.5) * 30,
+                        speedY: Math.random() * 2 + 2,
+                        size: Math.random() * 2 + 3,
+                        opacity: 0.1
+                    });
+                }
+            }
+        }, { passive: true });
+
+        // Controles deslizantes (Inputs de UI)
+        slideFungusSpeed.addEventListener('input', (e) => {
+            fungusGrowthMultiplier = parseFloat(e.target.value);
+            valFungusSpeed.textContent = `${fungusGrowthMultiplier.toFixed(1)}x`;
+        });
+
+        slideSprayAmount.addEventListener('input', (e) => {
+            sprayQuantity = parseInt(e.target.value);
+            valSprayAmount.textContent = `${sprayQuantity} esp.`;
+        });
+
+        // Gestión de Modales
+        btnInfo.addEventListener('click', () => {
+            modal.classList.remove('hidden');
+        });
+
+        btnCloseModal.addEventListener('click', () => {
+            modal.classList.add('hidden');
+        });
+
+        btnModalEntendido.addEventListener('click', () => {
+            modal.classList.add('hidden');
+        });
+
+        window.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                modal.classList.add('hidden');
+            }
+        });
+
+        // Inicializar ventana adaptativa
+        window.addEventListener('resize', resizeCanvas);
+
+        // Arranque de la simulación
+        window.onload = function() {
+            resizeCanvas();
+            resetSimulation();
+            animationLoop();
+        };
+
+    </script>
+</body>
+</html>
